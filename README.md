@@ -8,9 +8,9 @@ macOS 사용자 crontab을 터미널에서 관리하는 Rust 기반 인터랙티
 
 ## Features
 
-- `status`: 등록된 cron 목록, 최근 실행 결과, 다음 실행 시각, 남은 시간 표시
-- `add`: 선택형 마법사로 새 cron 등록
-- `rm`, `del`, `remove`, `delete`: cron 제거
+- 기본 화면: 등록된 cron 목록, 최근 실행 결과, 다음 실행 시각, 남은 시간 표시
+- 기본 화면에서 `a`: 선택형 마법사로 새 cron 등록
+- 기본 화면에서 `d`: 선택한 cron 제거
 - cron 실행 명령을 래퍼로 감싸 성공/실패, exit code, stdout/stderr tail 저장
 - job별 최근 실행 로그 100개만 SQLite에 보관
 - root 권한으로 실행하더라도 실제 cron은 대상 사용자 crontab에 설치
@@ -30,7 +30,7 @@ Rust toolchain은 저장소의 `rust-toolchain.toml`에 고정되어 있습니�
 ```sh
 brew tap jeyraof/tap
 brew install cron-manager
-sudo cron-manager status
+sudo cron-manager
 ```
 
 Homebrew는 GitHub Release에 올라간 `aarch64-apple-darwin` tarball을 내려받아 `cron-manager` 바이너리를 설치합니다. M1/M2/M3/M4 Mac은 모두 같은 Apple Silicon 바이너리를 사용합니다.
@@ -38,10 +38,10 @@ Homebrew는 GitHub Release에 올라간 `aarch64-apple-darwin` tarball을 내려
 수동 설치가 필요하면 Release의 `cron-manager-vX.Y.Z-aarch64-apple-darwin.tar.gz` 파일을 내려받아 설치합니다.
 
 ```sh
-tar -xzf cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz
-cd cron-manager-v0.1.0-aarch64-apple-darwin
+tar -xzf cron-manager-v0.3.0-aarch64-apple-darwin.tar.gz
+cd cron-manager-v0.3.0-aarch64-apple-darwin
 sudo install -m 755 cron-manager /usr/local/bin/cron-manager
-sudo /usr/local/bin/cron-manager status
+sudo /usr/local/bin/cron-manager
 ```
 
 수동 다운로드한 미서명 바이너리가 macOS quarantine에 막히면 아래 명령으로 해제합니다.
@@ -50,7 +50,7 @@ sudo /usr/local/bin/cron-manager status
 xattr -d com.apple.quarantine /usr/local/bin/cron-manager
 ```
 
-cron-manager는 cron에 자기 실행 파일 경로를 저장합니다. 먼저 최종 경로에 설치한 뒤 `add`를 실행하고, 설치 후 바이너리를 다른 위치로 옮기지 마세요.
+cron-manager는 cron에 자기 실행 파일 경로를 저장합니다. 먼저 최종 경로에 설치한 뒤 기본 화면에서 작업을 등록하고, 설치 후 바이너리를 다른 위치로 옮기지 마세요.
 
 ## Build
 
@@ -67,8 +67,7 @@ target/release/cron-manager
 개발 중에는 아래처럼 실행할 수 있습니다.
 
 ```sh
-cargo run -- status
-cargo run -- add
+cargo run --
 ```
 
 Apple Silicon Mac용 릴리스 바이너리를 로컬에서 만들려면 아래처럼 빌드합니다.
@@ -88,8 +87,8 @@ M1/M4는 같은 `aarch64-apple-darwin` 타깃을 사용합니다.
 3. 같은 버전의 tag를 만들고 push합니다.
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 tag가 `v*.*.*` 형식이면 GitHub Actions가 다음 작업을 수행합니다.
@@ -99,7 +98,7 @@ tag가 `v*.*.*` 형식이면 GitHub Actions가 다음 작업을 수행합니다.
 - `cargo test --locked`
 - `cargo clippy --locked --all-targets --all-features -- -D warnings`
 - `aarch64-apple-darwin` release build
-- `cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz` 패키징
+- `cron-manager-v0.3.0-aarch64-apple-darwin.tar.gz` 패키징
 - SHA256 checksum 생성
 - GitHub Release asset 업로드
 - `jeyraof/homebrew-tap` Formula 자동 갱신
@@ -119,9 +118,7 @@ gh repo create jeyraof/homebrew-tap --public --clone=false
 macOS cron spool은 일반 사용자 권한으로 쓰기 어렵기 때문에, 실제 적용 명령은 보통 `sudo`로 실행합니다.
 
 ```sh
-sudo cron-manager status
-sudo cron-manager add
-sudo cron-manager rm
+sudo cron-manager
 ```
 
 `sudo`로 실행하면 대상 사용자는 기본적으로 `SUDO_USER`입니다. 즉, root crontab이 아니라 sudo를 실행한 사용자의 crontab에 적용됩니다.
@@ -129,26 +126,19 @@ sudo cron-manager rm
 다른 사용자를 명시하려면 `--user`를 사용합니다.
 
 ```sh
-sudo cron-manager --user alice status
+sudo cron-manager --user alice
 ```
 
-지원 명령:
+실행 형식:
 
 ```text
-cron-manager [OPTIONS] [COMMAND]
-
-Commands:
-  status
-  add
-  rm
+cron-manager [OPTIONS]
 
 Options:
       --user <USER>  Target macOS user. Defaults to SUDO_USER when run with sudo.
   -h, --help         Print help
   -V, --version      Print version
 ```
-
-`rm`은 `del`, `remove`, `delete` alias도 지원합니다.
 
 ## How It Works
 
@@ -205,8 +195,7 @@ SQLite 실행 로그는 job별 최근 100개만 유지합니다. stdout/stderr�
 export CRON_MANAGER_SPOOL_DIR="$(mktemp -d /tmp/cron-manager-spool.XXXXXX)"
 export CRON_MANAGER_STATE_DIR="$(mktemp -d /tmp/cron-manager-state.XXXXXX)"
 
-cargo run -- add
-cargo run -- status
+cargo run --
 ```
 
 이 모드에서는 root 권한 없이도 임시 spool 파일에 적용 흐름을 확인할 수 있습니다.
@@ -220,7 +209,7 @@ cargo test
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-현재 테스트는 crontab 파싱, 래퍼 job id 추출, SQLite job별 최근 100개 pruning을 검증합니다.
+현재 테스트는 crontab 파싱, 래퍼 job id 추출, status 화면 입력 검증, SQLite job별 최근 100개 pruning을 검증합니다.
 
 ## Limitations
 

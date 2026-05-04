@@ -107,24 +107,34 @@ pub fn wrap_jobs_for_apply(
                     continue;
                 }
 
-                let id = Uuid::new_v4().to_string();
-                let original = job.command.clone();
-                let wrapped = build_wrapped_command(exe_path, &id, &original);
-                let record = JobRecord {
-                    id,
-                    label: util::first_words(&original, 4, 48),
-                    schedule: job.schedule.clone(),
-                    command: original,
-                    wrapped_command: wrapped.clone(),
-                };
-                db.upsert_job(&record)?;
-                job.command = wrapped;
+                prepare_new_managed_job(&mut job, db, exe_path, None)?;
                 out.push(CrontabLine::Job(job));
             }
             other => out.push(other),
         }
     }
     Ok(out)
+}
+
+pub fn prepare_new_managed_job(
+    job: &mut JobLine,
+    db: &Database,
+    exe_path: &Path,
+    label: Option<String>,
+) -> Result<String> {
+    let id = Uuid::new_v4().to_string();
+    let original = job.command.clone();
+    let wrapped = build_wrapped_command(exe_path, &id, &original);
+    let record = JobRecord {
+        id: id.clone(),
+        label: label.unwrap_or_else(|| util::first_words(&original, 4, 48)),
+        schedule: job.schedule.clone(),
+        command: original,
+        wrapped_command: wrapped.clone(),
+    };
+    db.upsert_job(&record)?;
+    job.command = wrapped;
+    Ok(id)
 }
 
 pub fn build_wrapped_command(exe_path: &Path, id: &str, command: &str) -> String {
