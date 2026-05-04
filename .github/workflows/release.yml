@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  RUST_TOOLCHAIN: "1.95.0"
+  TARGET: aarch64-apple-darwin
+
+jobs:
+  release:
+    name: Build and publish macOS arm64 release
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" \
+            --profile minimal \
+            --component clippy \
+            --component rustfmt \
+            --target "$TARGET"
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Verify tag matches Cargo version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          cargo_version="$(
+            awk '
+              $0 == "[package]" { in_package = 1; next }
+              /^\[/ && in_package { exit }
+              in_package && $1 == "version" {
+                gsub(/"/, "", $3)
+                print $3
+                exit
+              }
+            ' Cargo.toml
+          )"
+          if [ "$version" != "$cargo_version" ]; then
+            echo "Tag version ($version) does not match Cargo.toml version ($cargo_version)." >&2
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Build release binary
+        run: cargo build --locked --release --target "$TARGET"
+
+      - name: Package release assets
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          package="cron-manager-${tag}-${TARGET}"
+          staging="dist/${package}"
+          mkdir -p "$staging"
+
+          cp "target/${TARGET}/release/cron-manager" "$staging/cron-manager"
+          cp README.md "$staging/README.md"
+          chmod 755 "$staging/cron-manager"
+
+          (
+            cd "$staging"
+            shasum -a 256 cron-manager README.md > SHA256SUMS
+          )
+
+          tar -C dist -czf "dist/${package}.tar.gz" "$package"
+          (
+            cd dist
+            shasum -a 256 "${package}.tar.gz" > "${package}.tar.gz.sha256"
+          )
+
+      - name: Create GitHub Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.tar.gz \
+            dist/*.sha256 \
+            --generate-notes \
+            --verify-tag

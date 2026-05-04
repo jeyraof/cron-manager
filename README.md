@@ -42,6 +42,56 @@ cargo run -- status
 cargo run -- add
 ```
 
+Apple Silicon Mac용 릴리스 바이너리를 로컬에서 만들려면 아래처럼 빌드합니다.
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release --target aarch64-apple-darwin
+```
+
+M1/M4는 같은 `aarch64-apple-darwin` 타깃을 사용합니다.
+
+## Release
+
+정식 릴리스는 GitHub tag 기반으로 생성합니다.
+
+1. `Cargo.toml`의 `version`을 릴리스 버전으로 맞춥니다.
+2. 변경 사항을 `main`에 push합니다.
+3. 같은 버전의 tag를 만들고 push합니다.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+tag가 `v*.*.*` 형식이면 GitHub Actions가 다음 작업을 수행합니다.
+
+- macOS arm64 runner에서 Rust `1.95.0` 설치
+- `cargo fmt --check`
+- `cargo test --locked`
+- `cargo clippy --locked --all-targets --all-features -- -D warnings`
+- `aarch64-apple-darwin` release build
+- `cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz` 패키징
+- SHA256 checksum 생성
+- GitHub Release asset 업로드
+
+tag 버전과 `Cargo.toml`의 package version이 다르면 릴리스는 실패합니다.
+
+릴리스 파일을 받은 Mac에서는 아래처럼 설치합니다.
+
+```sh
+tar -xzf cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz
+cd cron-manager-v0.1.0-aarch64-apple-darwin
+sudo install -m 755 cron-manager /usr/local/bin/cron-manager
+```
+
+미서명 바이너리이므로 다운로드 방식에 따라 quarantine 속성이 붙을 수 있습니다.
+
+```sh
+xattr -d com.apple.quarantine /usr/local/bin/cron-manager
+```
+
+cron-manager는 cron에 자기 실행 파일 경로를 저장합니다. 먼저 최종 경로에 설치한 뒤 `add`를 실행하고, 설치 후 바이너리를 다른 위치로 옮기지 마세요.
+
 ## Usage
 
 macOS cron spool은 일반 사용자 권한으로 쓰기 어렵기 때문에, 실제 적용 명령은 보통 `sudo`로 실행합니다.
