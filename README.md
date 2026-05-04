@@ -23,6 +23,35 @@ macOS 사용자 crontab을 터미널에서 관리하는 Rust 기반 인터랙티
 
 Rust toolchain은 저장소의 `rust-toolchain.toml`에 고정되어 있습니다.
 
+## Installation
+
+일반 사용자는 Homebrew tap으로 설치하는 것을 권장합니다.
+
+```sh
+brew tap jeyraof/tap
+brew install cron-manager
+sudo cron-manager status
+```
+
+Homebrew는 GitHub Release에 올라간 `aarch64-apple-darwin` tarball을 내려받아 `cron-manager` 바이너리를 설치합니다. M1/M2/M3/M4 Mac은 모두 같은 Apple Silicon 바이너리를 사용합니다.
+
+수동 설치가 필요하면 Release의 `cron-manager-vX.Y.Z-aarch64-apple-darwin.tar.gz` 파일을 내려받아 설치합니다.
+
+```sh
+tar -xzf cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz
+cd cron-manager-v0.1.0-aarch64-apple-darwin
+sudo install -m 755 cron-manager /usr/local/bin/cron-manager
+sudo /usr/local/bin/cron-manager status
+```
+
+수동 다운로드한 미서명 바이너리가 macOS quarantine에 막히면 아래 명령으로 해제합니다.
+
+```sh
+xattr -d com.apple.quarantine /usr/local/bin/cron-manager
+```
+
+cron-manager는 cron에 자기 실행 파일 경로를 저장합니다. 먼저 최종 경로에 설치한 뒤 `add`를 실행하고, 설치 후 바이너리를 다른 위치로 옮기지 마세요.
+
 ## Build
 
 ```sh
@@ -73,24 +102,17 @@ tag가 `v*.*.*` 형식이면 GitHub Actions가 다음 작업을 수행합니다.
 - `cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz` 패키징
 - SHA256 checksum 생성
 - GitHub Release asset 업로드
+- `jeyraof/homebrew-tap` Formula 자동 갱신
 
 tag 버전과 `Cargo.toml`의 package version이 다르면 릴리스는 실패합니다.
 
-릴리스 파일을 받은 Mac에서는 아래처럼 설치합니다.
+릴리스 workflow가 Homebrew tap을 갱신하려면 한 번만 아래 준비가 필요합니다.
 
 ```sh
-tar -xzf cron-manager-v0.1.0-aarch64-apple-darwin.tar.gz
-cd cron-manager-v0.1.0-aarch64-apple-darwin
-sudo install -m 755 cron-manager /usr/local/bin/cron-manager
+gh repo create jeyraof/homebrew-tap --public --clone=false
 ```
 
-미서명 바이너리이므로 다운로드 방식에 따라 quarantine 속성이 붙을 수 있습니다.
-
-```sh
-xattr -d com.apple.quarantine /usr/local/bin/cron-manager
-```
-
-cron-manager는 cron에 자기 실행 파일 경로를 저장합니다. 먼저 최종 경로에 설치한 뒤 `add`를 실행하고, 설치 후 바이너리를 다른 위치로 옮기지 마세요.
+그리고 `cron-manager` 저장소의 GitHub Actions secret에 `HOMEBREW_TAP_TOKEN`을 추가합니다. fine-grained token을 쓰는 경우 repository access는 `jeyraof/homebrew-tap`만 선택하고, repository permissions에서 `Contents: Read and write`를 부여합니다.
 
 ## Usage
 

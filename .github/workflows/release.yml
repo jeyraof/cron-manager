@@ -88,6 +88,43 @@ jobs:
             shasum -a 256 "${package}.tar.gz" > "${package}.tar.gz.sha256"
           )
 
+          cat > dist/release-notes.md <<EOF
+          ## Installation
+
+          Recommended Homebrew install:
+
+          \`\`\`sh
+          brew tap jeyraof/tap
+          brew install cron-manager
+          sudo cron-manager status
+          \`\`\`
+
+          Manual install from this release asset:
+
+          \`\`\`sh
+          tar -xzf ${package}.tar.gz
+          cd ${package}
+          sudo install -m 755 cron-manager /usr/local/bin/cron-manager
+          sudo /usr/local/bin/cron-manager status
+          \`\`\`
+
+          This unsigned binary targets Apple Silicon Macs (M1/M2/M3/M4, \`${TARGET}\`). If macOS quarantine blocks execution after manual download, run:
+
+          \`\`\`sh
+          xattr -d com.apple.quarantine /usr/local/bin/cron-manager
+          \`\`\`
+          EOF
+
+      - name: Verify Homebrew tap token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "Missing HOMEBREW_TAP_TOKEN secret. Create jeyraof/homebrew-tap and add a token with write access to that repository." >&2
+            exit 1
+          fi
+
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -96,5 +133,59 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             dist/*.tar.gz \
             dist/*.sha256 \
+            --notes-file dist/release-notes.md \
             --generate-notes \
             --verify-tag
+
+      - name: Update Homebrew tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          package="cron-manager-${tag}-${TARGET}"
+          tarball="${package}.tar.gz"
+          sha256="$(cut -d ' ' -f 1 "dist/${tarball}.sha256")"
+          url="https://github.com/jeyraof/cron-manager/releases/download/${tag}/${tarball}"
+
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/jeyraof/homebrew-tap.git" homebrew-tap
+          cd homebrew-tap
+          if ! git rev-parse --verify HEAD >/dev/null 2>&1; then
+            git checkout -b main
+          fi
+          mkdir -p Formula
+
+          cat > Formula/cron-manager.rb <<EOF
+          class CronManager < Formula
+            desc "Interactive macOS user crontab manager"
+            homepage "https://github.com/jeyraof/cron-manager"
+            version "${version}"
+            url "${url}"
+            sha256 "${sha256}"
+
+            depends_on arch: :arm64
+
+            def install
+              bin.install "cron-manager"
+              doc.install "README.md"
+              doc.install "SHA256SUMS" if File.exist?("SHA256SUMS")
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/cron-manager --version")
+            end
+          end
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/cron-manager.rb
+
+          if git diff --cached --quiet; then
+            echo "Homebrew tap formula is already up to date."
+            exit 0
+          fi
+
+          git commit -m "cron-manager ${tag}"
+          git push origin HEAD:main
